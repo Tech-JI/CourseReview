@@ -8,6 +8,18 @@ from apps.spider import utils
 from lib import constants
 
 
+class SJTUCourseSource(models.Model):
+    external_id = models.PositiveIntegerField(unique=True)
+    course = models.ForeignKey("web.Course", on_delete=models.CASCADE)
+    data = models.JSONField()
+
+
+class SJTUReviewSource(models.Model):
+    external_id = models.PositiveIntegerField(unique=True)
+    review = models.OneToOneField("web.Review", on_delete=models.CASCADE)
+    data = models.JSONField()
+
+
 class CrawledDataManager(models.Manager):
     def handle_new_crawled_data(self, new_data, resource_name, data_type):
         print(f"Handling new crawled data: {new_data}")

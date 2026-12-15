@@ -62,6 +62,7 @@ DEFAULTS = {
         },
     },
     "AUTO_IMPORT_CRAWLED_DATA": True,
+    "SJTU_PLUS": {"API_KEY": None},
     "SYLLABUS": {
         "MAX_UPLOAD_SIZE": 20971520,  # 20 MB
         "ALLOWED_EXTENSIONS": [".pdf", ".docx"],
@@ -146,6 +147,7 @@ AUTO_IMPORT_CRAWLED_DATA = config.get("AUTO_IMPORT_CRAWLED_DATA", cast=bool)
 QUEST = config.get("QUEST")
 SYLLABUS = config.get("SYLLABUS")
 LLM = config.get("LLM")
+SJTU_PLUS = config.get("SJTU_PLUS")
 CELERY_BROKER_URL = config.get("REDIS.URL")
 
 # Django admin error emails (empty by default; no mail backend configured)

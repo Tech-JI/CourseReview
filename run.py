@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shlex
 import shutil
@@ -411,20 +412,66 @@ def _uv_run_pytest(
 
 
 def cmd_django(ns: argparse.Namespace) -> None:
+    env_parser = argparse.ArgumentParser(add_help=False)
+    env_parser.add_argument("--env-file", default=ns.env_file)
+    env_parser.add_argument("--container", default=ns.container)
+    env_options, command_args = env_parser.parse_known_args(ns.args)
+    if env_options.container:
+        _docker_run_manage(
+            env_options.container, [ns.action, *command_args], env_options.env_file
+        )
+        return
     exec_ = _detect_exec()
-    env_file = ENV_DEV if ns.env_file is None else Path(ns.env_file)
+    env_file = ENV_DEV if env_options.env_file is None else Path(env_options.env_file)
 
-    match ns.action:
-        case "migrate":
-            _uv_run_manage(exec_, ["migrate"], env_file=env_file)
-        case "makemigrations":
-            _uv_run_manage(exec_, ["makemigrations"], env_file=env_file)
-        case "shell":
-            _uv_run_manage(exec_, ["shell"], env_file=env_file)
-        case "createsuperuser":
-            _uv_run_manage(exec_, ["createsuperuser"], env_file=env_file)
-        case _:
-            raise AppError(f"Unknown django action: {ns.action!r}")
+    _uv_run_manage(exec_, [ns.action, *command_args], env_file=env_file)
+
+
+def _docker_run_manage(container: str, args: list[str], env_file: str | None) -> None:
+    docker = _require("docker")
+    inspected = subprocess.run(
+        [docker, "inspect", container], check=True, capture_output=True, text=True
+    )
+    service = json.loads(inspected.stdout)[0]
+    networks = list(service["NetworkSettings"]["Networks"])
+    if len(networks) != 1:
+        raise AppError("The reference container must belong to exactly one network.")
+    container_env = dict(os.environ)
+    overrides = _parse_env_file(Path(env_file)) if env_file else {}
+    values = dict(item.split("=", 1) for item in service["Config"]["Env"])
+    values.update(overrides)
+    container_env.update(values)
+    argv = [
+        docker,
+        "run",
+        "--rm",
+        "--network",
+        networks[0],
+        "--workdir",
+        "/app",
+        "--mount",
+        f"type=bind,src={PROJECT_ROOT},dst=/app,readonly",
+    ]
+    for mount in service["Mounts"]:
+        if mount["Destination"] == "/app/config.yaml":
+            argv.extend(
+                [
+                    "--mount",
+                    f"type=bind,src={mount['Source']},dst=/app/config.yaml,readonly",
+                ]
+            )
+    for key in sorted(values):
+        argv.extend(["--env", key])
+    argv.extend(
+        [
+            "--entrypoint",
+            "python",
+            service["Config"]["Image"],
+            "django_manage.py",
+            *args,
+        ]
+    )
+    _run(argv, env=container_env)
 
 
 def cmd_test(ns: argparse.Namespace) -> None:
@@ -557,12 +604,15 @@ def _build_parser() -> argparse.ArgumentParser:
     p_dj = sub.add_parser(
         "django", help="Run Django management commands on host (via uv)."
     )
+    p_dj.add_argument("action", help="Django management command")
     p_dj.add_argument(
-        "action", choices=["migrate", "makemigrations", "shell", "createsuperuser"]
+        "--container",
+        help="Run checked-out code using a Docker service's image, environment, and network",
     )
     p_dj.add_argument(
         "--env-file", default=None, help="Env file used for Django (default: .env)."
     )
+    p_dj.add_argument("args", nargs=argparse.REMAINDER)
     p_dj.set_defaults(func=cmd_django)
 
     p_test = sub.add_parser(
