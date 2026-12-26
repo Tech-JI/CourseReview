@@ -100,6 +100,8 @@ class SyllabusAdminUpdateSerializer(serializers.ModelSerializer):
 
 
 class ReviewSerializer(serializers.ModelSerializer):
+    author_quality = serializers.IntegerField(read_only=True, allow_null=True)
+    author_difficulty = serializers.IntegerField(read_only=True, allow_null=True)
     #    user = serializers.StringRelatedField()
     term = serializers.CharField()
     professor = serializers.CharField()
@@ -119,6 +121,8 @@ class ReviewSerializer(serializers.ModelSerializer):
             "kudos_count",
             "dislike_count",
             "created_at",
+            "author_quality",
+            "author_difficulty",
             "user_vote",
         )
         read_only_fields = (
