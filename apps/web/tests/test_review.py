@@ -2,7 +2,7 @@ import pytest
 from django.urls import reverse
 from rest_framework import status
 
-from apps.web.models import Review
+from apps.web.models import Review, Vote
 from apps.web.tests.factories import ReviewFactory
 
 
@@ -173,3 +173,46 @@ class TestReviewAPIAuthenticated:
         response = auth_client.get(personal_review_detail_url)
         assert "kudos_count" in response.data
         assert "dislike_count" in response.data
+
+
+@pytest.mark.django_db
+def test_review_author_ratings(auth_client, user, course, course_reviews_url):
+    from apps.web.tests.factories import CourseFactory
+
+    review = ReviewFactory(course=course)
+
+    def ratings():
+        row = auth_client.get(course_reviews_url).json()[0]
+        assert "user" not in row and "user_id" not in row
+        return row["author_quality"], row["author_difficulty"]
+
+    Vote.objects.vote(2, course.id, "quality", user)
+    Vote.objects.vote(3, CourseFactory().id, "difficulty", review.user)
+    assert ratings() == (None, None)
+    Vote.objects.vote(5, course.id, "quality", review.user)
+    assert ratings() == (5, None)
+    Vote.objects.vote(4, course.id, "difficulty", review.user)
+    Vote.objects.vote(3, course.id, "quality", review.user)
+    assert ratings() == (3, 4)
+    Vote.objects.vote(4, course.id, "difficulty", review.user)
+    assert ratings() == (3, None)
+
+
+@pytest.mark.django_db
+def test_review_ratings_on_create_and_course_detail(
+    auth_client, client, user, course, course_reviews_url, valid_review_data
+):
+    Vote.objects.vote(4, course.id, "quality", user)
+    response = auth_client.post(
+        course_reviews_url,
+        {**valid_review_data, "author_quality": 1, "author_difficulty": 2},
+        format="json",
+    )
+    assert response.status_code == status.HTTP_201_CREATED
+    url = reverse("course_detail_api", kwargs={"course_id": course.id})
+    assert client.get(url).json()["review_set"] == []
+    detail = auth_client.get(url).json()["review_set"][0]
+    for row in (response.json(), detail):
+        assert row["author_quality"] == 4
+        assert row["author_difficulty"] is None
+        assert "user" not in row and "user_id" not in row

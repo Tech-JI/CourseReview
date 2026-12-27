@@ -28,7 +28,21 @@ class ReviewManager(models.Manager):
         )
 
         if vote_user and vote_user.is_authenticated:
+            from .vote import Vote
             from .vote_for_review import ReviewVote
+
+            # Current course ratings belong to the author, not the viewer.
+            ratings = Vote.objects.filter(
+                user_id=OuterRef("user_id"), course_id=OuterRef("course_id")
+            )
+
+            def author_rating(category):
+                return Subquery(ratings.filter(category=category).values("value")[:1])
+
+            queryset = queryset.annotate(
+                author_quality=author_rating(Vote.CATEGORIES.QUALITY),
+                author_difficulty=author_rating(Vote.CATEGORIES.DIFFICULTY),
+            )
 
             # Define subquery: get the is_kudos value for current user's vote on this review
             vote_subquery = ReviewVote.objects.filter(

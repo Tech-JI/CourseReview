@@ -327,8 +327,11 @@ class CoursesReviewsAPI(
             logger.warning("Review serializer errors: %s", serializer.errors)
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-        serializer.save(course=course, user=request.user)
-        return Response(serializer.data, status=status.HTTP_201_CREATED)
+        review = serializer.save(course=course, user=request.user)
+        created = Review.objects.with_votes(vote_user=request.user).get(pk=review.pk)
+        return Response(
+            self.get_serializer(created).data, status=status.HTTP_201_CREATED
+        )
 
 
 class UserReviewsAPI(
