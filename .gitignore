@@ -64,6 +64,7 @@ db.sqlite3-journal
 staticfiles
 media/
 data/backups/
+data/imports/
 
 # Flask stuff:
 instance/
